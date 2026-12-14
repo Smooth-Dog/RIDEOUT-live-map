@@ -2,57 +2,89 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AC EVO live map</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
-  body { margin: 0; background: #111; color: #eee; font: 14px sans-serif; }
-  #status { position: fixed; top: 8px; left: 8px; }
-  canvas { display: block; }
+  body { margin: 0; font: 14px sans-serif; }
+  #map { height: 100vh; }
+  #status { position: fixed; top: 8px; left: 56px; z-index: 1000; background: #fff; color: #111;
+            padding: 6px 10px; white-space: pre; user-select: text; }
 </style>
+<div id="map"></div>
 <div id="status">Connecting…</div>
-<canvas></canvas>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
-const server = new URLSearchParams(location.search).get("server") || "http://127.0.0.1:8765";
-const canvas = document.querySelector("canvas"), ctx = canvas.getContext("2d");
+// Three reference points: [game x, game z, latitude, longitude].
+// To collect them, open the page with &calibrate on the end of the address.
+const POINTS = [
+];
+
+const params = new URLSearchParams(location.search);
+const server = params.get("server") || "http://127.0.0.1:8765";
+const calibrating = params.has("calibrate");
 const status = document.getElementById("status");
-const track = new Map();                  // points cars have driven, one per 5 m square
+const picked = [];
+const markers = new Map();                 // car number -> marker
 let cars = [];
 
-function draw() {
-  canvas.width = innerWidth;
-  canvas.height = innerHeight;
-  const points = [...track.values()];
-  if (!points.length) return;
-  let [minX, maxX, minZ, maxZ] = [Infinity, -Infinity, Infinity, -Infinity];
-  for (const [x, z] of points) {
-    minX = Math.min(minX, x); maxX = Math.max(maxX, x);
-    minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
-  }
-  const scale = Math.min((canvas.width - 80) / Math.max(maxX - minX, 200),
-                         (canvas.height - 80) / Math.max(maxZ - minZ, 200));
-  const px = x => canvas.width / 2 + (x - (minX + maxX) / 2) * scale;
-  const py = z => canvas.height / 2 + (z - (minZ + maxZ) / 2) * scale;
-  ctx.fillStyle = "#555";
-  for (const [x, z] of points) ctx.fillRect(px(x) - 1.5, py(z) - 1.5, 3, 3);
-  ctx.font = "13px sans-serif";
+const map = L.map("map").setView([50.356, 6.965], 13);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+}).addTo(map);
+
+// Solve value = a*x + b*z + c through the three points.
+function fit(points, column) {
+  const det = m => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
+                 - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+                 + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+  const rows = points.map(p => [p[0], p[1], 1]);
+  const [a, b, c] = [0, 1, 2].map(i =>
+    det(rows.map((r, n) => r.map((v, j) => j === i ? points[n][column] : v))) / det(rows));
+  return (x, z) => a * x + b * z + c;
+}
+const ready = POINTS.length === 3;
+const lat = ready && fit(POINTS, 2), lon = ready && fit(POINTS, 3);
+
+map.on("click", e => {
+  if (!calibrating || picked.length === 3) return;
+  if (cars.length !== 1) return alert("Exactly one car must be on track while calibrating.");
+  picked.push([Math.round(cars[0].x), Math.round(cars[0].z),
+               +e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)]);
+  L.circleMarker(e.latlng, { radius: 4 }).addTo(map);
+});
+
+function showCars() {
+  const seen = new Set();
   for (const car of cars) {
-    ctx.fillStyle = "#e33";
-    ctx.beginPath();
-    ctx.arc(px(car.x), py(car.z), 6, 0, 2 * Math.PI);
-    ctx.fill();
-    ctx.fillStyle = "#fff";
-    ctx.fillText(`${car.name} ${car.speed} km/h`, px(car.x) + 9, py(car.z) + 4);
+    seen.add(car.num);
+    const spot = [lat(car.x, car.z), lon(car.x, car.z)];
+    const label = document.createElement("span");     // textContent keeps driver names as plain text
+    label.textContent = `${car.name} ${car.speed} km/h`;
+    let marker = markers.get(car.num);
+    if (!marker) {
+      marker = L.circleMarker(spot, { radius: 7, color: "#fff", fillColor: "#e33", fillOpacity: 1 })
+                .bindTooltip(label, { permanent: true, direction: "right" }).addTo(map);
+      markers.set(car.num, marker);
+    }
+    marker.setLatLng(spot).setTooltipContent(label);
+  }
+  for (const [num, marker] of markers) {
+    if (!seen.has(num)) { marker.remove(); markers.delete(num); }
   }
 }
 
 async function poll() {
   try {
     cars = await (await fetch(server + "/positions", { cache: "no-store" })).json();
-    for (const c of cars) track.set(`${Math.round(c.x / 5)},${Math.round(c.z / 5)}`, [c.x, c.z]);
-    status.textContent = `${cars.length} car(s) on track`;
+    if (ready && !calibrating) showCars();
+    status.textContent = calibrating
+      ? (picked.length < 3
+          ? `Park, then click your spot on the map (${picked.length} of 3 done)`
+          : "Paste between the [ ] of POINTS:\n" + picked.map(p => `  ${JSON.stringify(p)},`).join("\n"))
+      : ready ? `${cars.length} car(s) on track` : "Map is not calibrated yet";
   } catch {
-    cars = [];
     status.textContent = "Map is offline";
   }
-  draw();
   setTimeout(poll, 500);
 }
 poll();
