@@ -1,0 +1,59 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AC EVO live map</title>
+<style>
+  body { margin: 0; background: #111; color: #eee; font: 14px sans-serif; }
+  #status { position: fixed; top: 8px; left: 8px; }
+  canvas { display: block; }
+</style>
+<div id="status">Connecting…</div>
+<canvas></canvas>
+<script>
+const server = new URLSearchParams(location.search).get("server") || "http://127.0.0.1:8765";
+const canvas = document.querySelector("canvas"), ctx = canvas.getContext("2d");
+const status = document.getElementById("status");
+const track = new Map();                  // points cars have driven, one per 5 m square
+let cars = [];
+
+function draw() {
+  canvas.width = innerWidth;
+  canvas.height = innerHeight;
+  const points = [...track.values()];
+  if (!points.length) return;
+  let [minX, maxX, minZ, maxZ] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const [x, z] of points) {
+    minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+    minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+  }
+  const scale = Math.min((canvas.width - 80) / Math.max(maxX - minX, 200),
+                         (canvas.height - 80) / Math.max(maxZ - minZ, 200));
+  const px = x => canvas.width / 2 + (x - (minX + maxX) / 2) * scale;
+  const py = z => canvas.height / 2 + (z - (minZ + maxZ) / 2) * scale;
+  ctx.fillStyle = "#555";
+  for (const [x, z] of points) ctx.fillRect(px(x) - 1.5, py(z) - 1.5, 3, 3);
+  ctx.font = "13px sans-serif";
+  for (const car of cars) {
+    ctx.fillStyle = "#e33";
+    ctx.beginPath();
+    ctx.arc(px(car.x), py(car.z), 6, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.fillText(`${car.name} ${car.speed} km/h`, px(car.x) + 9, py(car.z) + 4);
+  }
+}
+
+async function poll() {
+  try {
+    cars = await (await fetch(server + "/positions", { cache: "no-store" })).json();
+    for (const c of cars) track.set(`${Math.round(c.x / 5)},${Math.round(c.z / 5)}`, [c.x, c.z]);
+    status.textContent = `${cars.length} car(s) on track`;
+  } catch {
+    cars = [];
+    status.textContent = "Map is offline";
+  }
+  draw();
+  setTimeout(poll, 500);
+}
+poll();
+</script>
