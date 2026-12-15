@@ -30,7 +30,11 @@ const picked = [];
 const markers = new Map();                 // car number -> marker
 let cars = [];
 
-const map = L.map("map").setView([50.356, 6.965], 13);
+const map = L.map("map", {
+  minZoom: 13,                                   // can't zoom out past your starting view
+  maxBounds: [[50.28, 6.74], [50.44, 7.10]],     // south-west and north-east corners
+  maxBoundsViscosity: 0.67                       // 1.0 means hard edge, set to little bit above half for some springyness
+}).setView([50.356, 6.965], 13);
 L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
   maxNativeZoom: 18, maxZoom: 19,
   attribution: "Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community"
