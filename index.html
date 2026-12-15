@@ -1,7 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AC EVO live map</title>
+<title>RideoutHUB live map</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
   body { margin: 0; font: 14px sans-serif; }
@@ -24,7 +24,7 @@ const POINTS = [
 ];
 
 const params = new URLSearchParams(location.search);
-const server = params.get("server") || "http://127.0.0.1:8765";
+const server = params.get("server") || "https://api.rideouthub.com";
 const calibrating = params.has("calibrate");
 const status = document.getElementById("status");
 const picked = [];
