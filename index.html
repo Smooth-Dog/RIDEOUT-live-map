@@ -1,21 +1,58 @@
 <!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RideoutHUB live map</title>
+<title>AC EVO live map</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
+  * { box-sizing: border-box; }
   body { margin: 0; font: 14px sans-serif; }
-  #map { height: 100vh; }
-  #status { position: fixed; top: 8px; left: 56px; z-index: 1000; background: #fff; color: #111;
-            padding: 6px 10px; white-space: pre; user-select: text; }
-  .leaflet-container { background: #111; }
+  #map { position: fixed; inset: 0; background: #111; }
+  @media (min-width: 700px) { body:not(.closed) #map { left: 260px; } }
+
+  #panel { position: fixed; top: 0; bottom: 0; left: 0; width: min(260px, 85vw); z-index: 1000;
+           display: flex; flex-direction: column; background: rgba(17, 17, 17, .94); color: #eee; }
+  body.closed #panel { display: none; }
+  #head { display: flex; gap: 6px; padding: 8px; }
+  #search { flex: 1; min-width: 0; padding: 7px 9px; border: 1px solid #444; border-radius: 6px;
+            background: #222; color: #eee; font: inherit; }
+  #hide, #show { border: 1px solid #444; border-radius: 6px; background: #222; color: #eee;
+                 font: inherit; cursor: pointer; }
+  #hide { width: 34px; }
+  #show { position: fixed; top: 8px; left: 8px; z-index: 1000; padding: 7px 10px; }
+  body:not(.closed) #show { display: none; }
+  #count { padding: 0 10px 6px; color: #999; font-size: 12px; }
+  #list { flex: 1; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+  #list button { display: flex; justify-content: space-between; gap: 8px; width: 100%;
+                 padding: 9px 10px; border: 0; border-top: 1px solid #2a2a2a; background: none;
+                 color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  #list button:hover { background: #262626; }
+  #list li.on button { background: #3a3000; }
+  #list .speed { color: #999; white-space: nowrap; }
+  #empty { padding: 12px 10px; color: #999; }
+
+  #status { position: fixed; top: 8px; right: 56px; z-index: 1000; background: #fff; color: #111;
+            padding: 6px 10px; border-radius: 4px; white-space: pre; user-select: text; }
+  #follow { position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%); z-index: 1000;
+            display: none; padding: 8px 14px; border: 0; border-radius: 20px; background: #fc0;
+            color: #111; font: inherit; font-weight: bold; cursor: pointer; }
 </style>
 <div id="map"></div>
+<div id="panel">
+  <div id="head">
+    <input id="search" type="search" placeholder="Search players" autocomplete="off">
+    <button id="hide" title="Hide list">✕</button>
+  </div>
+  <div id="count"></div>
+  <ul id="list"></ul>
+  <div id="empty"></div>
+</div>
+<button id="show">☰ Players</button>
+<button id="follow"></button>
 <div id="status">Connecting…</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 // Three reference points: [game x, game z, latitude, longitude].
-// To collect them, open the page with &calibrate on the end of the address.
+// To collect new ones, open the page with &calibrate on the end of the address.
 const POINTS = [
   [3962,4803,50.346818,6.965662],
   [-3660,3627,50.357386,6.858553],
@@ -25,16 +62,23 @@ const POINTS = [
 const params = new URLSearchParams(location.search);
 const server = params.get("server") || "https://api.rideouthub.com";
 const calibrating = params.has("calibrate");
-const status = document.getElementById("status");
+const $ = id => document.getElementById(id);
+const status = $("status");
 const picked = [];
 const markers = new Map();                 // car number -> marker
+const rows = new Map();                    // car number -> list item
 let cars = [];
+let followNum = null, followName = null;   // the car being followed
+let rowOrder = "";
 
 const map = L.map("map", {
-  minZoom: 13,                                   // can't zoom out past your starting view
-  maxBounds: [[50.28, 6.74], [50.44, 7.10]],     // south-west and north-east corners
-  maxBoundsViscosity: 0.67                       // 1.0 means hard edge, set to little bit above half for some springyness
+  minZoom: 13,
+  maxBounds: [[50.28, 6.74], [50.44, 7.10]],
+  maxBoundsViscosity: 1.0,
+  zoomControl: false
 }).setView([50.356, 6.965], 13);
+L.control.zoom({ position: "topright" }).addTo(map);
+
 L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
   maxNativeZoom: 18, maxZoom: 19,
   attribution: "Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community"
@@ -55,6 +99,8 @@ function fit(points, column) {
 }
 const ready = POINTS.length === 3;
 const lat = ready && fit(POINTS, 2), lon = ready && fit(POINTS, 3);
+const spotOf = car => [lat(car.x, car.z), lon(car.x, car.z)];
+const followed = () => cars.find(c => c.num === followNum && c.name === followName);
 
 map.on("click", e => {
   if (!calibrating || picked.length === 3) return;
@@ -64,30 +110,115 @@ map.on("click", e => {
   L.circleMarker(e.latlng, { radius: 4 }).addTo(map);
 });
 
-function showCars() {
+// ---- Following a car ----
+function follow(num) {
+  const car = cars.find(c => c.num === num);
+  if (!car) return;
+  followNum = car.num;
+  followName = car.name;
+  map.setView(spotOf(car), Math.max(map.getZoom(), 16));
+  if (innerWidth < 700) document.body.classList.add("closed");   // the list covers the map on phones
+  refresh();
+}
+function unfollow() {
+  followNum = followName = null;
+  refresh();
+}
+map.on("dragstart", unfollow);             // dragging the map yourself lets go of the car
+document.addEventListener("keydown", e => { if (e.key === "Escape") unfollow(); });
+$("follow").addEventListener("click", unfollow);
+
+// ---- Side panel ----
+function setClosed(closed) {
+  document.body.classList.toggle("closed", closed);
+  map.invalidateSize();
+}
+$("hide").addEventListener("click", () => setClosed(true));
+$("show").addEventListener("click", () => setClosed(false));
+if (innerWidth < 700) document.body.classList.add("closed");
+addEventListener("resize", () => map.invalidateSize());
+$("search").addEventListener("input", refresh);
+
+function refreshList() {
+  const sorted = [...cars].sort((a, b) => a.name.localeCompare(b.name) || a.num - b.num);
+  const live = new Set(sorted.map(c => c.num));
+  for (const [num, li] of rows) if (!live.has(num)) { li.remove(); rows.delete(num); }
+
+  for (const car of sorted) {
+    let li = rows.get(car.num);
+    if (!li) {
+      li = document.createElement("li");
+      const button = document.createElement("button");
+      button.append(document.createElement("span"), document.createElement("span"));
+      button.lastChild.className = "speed";
+      button.addEventListener("click", () => follow(car.num));
+      li.append(button);
+      rows.set(car.num, li);
+    }
+    const [name, speed] = li.firstChild.children;
+    name.textContent = car.name;                         // textContent keeps driver names as plain text
+    speed.textContent = `${car.speed} km/h`;
+    li.classList.toggle("on", car.num === followNum && car.name === followName);
+  }
+
+  const order = sorted.map(c => c.num).join(",");        // only move rows when the order changes,
+  if (order !== rowOrder) {                              // so a click is never lost to a redraw
+    rowOrder = order;
+    for (const car of sorted) $("list").append(rows.get(car.num));
+  }
+
+  const term = $("search").value.trim().toLowerCase();
+  let shown = 0;
+  for (const car of sorted) {
+    const match = !term || car.name.toLowerCase().includes(term);
+    rows.get(car.num).hidden = !match;
+    if (match) shown++;
+  }
+  $("count").textContent = cars.length ? `${cars.length} on track` : "";
+  $("empty").textContent = !cars.length ? "No cars on track" : !shown ? "No matches" : "";
+}
+
+function refreshMarkers() {
   const seen = new Set();
   for (const car of cars) {
     seen.add(car.num);
-    const spot = [lat(car.x, car.z), lon(car.x, car.z)];
-    const label = document.createElement("span");     // textContent keeps driver names as plain text
+    const spot = spotOf(car);
+    const label = document.createElement("span");
     label.textContent = `${car.name} ${car.speed} km/h`;
     let marker = markers.get(car.num);
     if (!marker) {
-      marker = L.circleMarker(spot, { radius: 7, color: "#fff", fillColor: "#e33", fillOpacity: 1 })
+      marker = L.circleMarker(spot, { bubblingMouseEvents: false, weight: 2 })
                 .bindTooltip(label, { permanent: true, direction: "right" }).addTo(map);
+      marker.on("click", () => follow(car.num));
       markers.set(car.num, marker);
     }
-    marker.setLatLng(spot).setTooltipContent(label);
+    const mine = car.num === followNum && car.name === followName;
+    marker.setLatLng(spot).setTooltipContent(label)
+          .setStyle({ radius: mine ? 10 : 7, color: "#fff", fillColor: mine ? "#fc0" : "#e33", fillOpacity: 1 });
   }
   for (const [num, marker] of markers) {
     if (!seen.has(num)) { marker.remove(); markers.delete(num); }
   }
 }
 
+function refresh() {
+  if (!ready || calibrating) return;
+  refreshList();
+  refreshMarkers();
+  const chip = $("follow");
+  chip.style.display = followNum === null ? "none" : "block";
+  if (followNum !== null) {
+    const car = followed();
+    chip.textContent = car ? `Following ${car.name} ✕` : `Waiting for ${followName} ✕`;
+  }
+}
+
 async function poll() {
   try {
     cars = await (await fetch(server + "/positions", { cache: "no-store" })).json();
-    if (ready && !calibrating) showCars();
+    refresh();
+    const car = followed();
+    if (car) map.panTo(spotOf(car), { animate: true, duration: 0.5, easeLinearity: 1 });
     status.textContent = calibrating
       ? (picked.length < 3
           ? `Park, then click your spot on the map (${picked.length} of 3 done)`
