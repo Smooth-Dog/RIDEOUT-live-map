@@ -1,7 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AC EVO live map</title>
+<title>RideoutHUB live map</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
   * { box-sizing: border-box; }
@@ -74,7 +74,7 @@ let rowOrder = "";
 const map = L.map("map", {
   minZoom: 13,
   maxBounds: [[50.28, 6.74], [50.44, 7.10]],
-  maxBoundsViscosity: 1.0,
+  maxBoundsViscosity: 0.67,
   zoomControl: false
 }).setView([50.356, 6.965], 13);
 L.control.zoom({ position: "topright" }).addTo(map);
