@@ -1,43 +1,48 @@
 <!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RIDEOUT Live Map</title>
+<title>RideoutHUB Live Map</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font: 14px sans-serif; }
   #map { position: fixed; inset: 0; background: #111; }
-  @media (min-width: 700px) { body:not(.closed) #map { left: 260px; } }
 
-  #panel { position: fixed; top: 0; bottom: 0; left: 0; width: min(260px, 85vw); z-index: 1000;
-           display: flex; flex-direction: column; background: rgba(17, 17, 17, .94); color: #eee; }
+  #panel { position: fixed; top: 8px; bottom: 8px; left: 8px; width: min(260px, 85vw); z-index: 1000;
+           display: flex; flex-direction: column; overflow: hidden; color: #fff;
+           background: rgba(15, 15, 15, .72); border: 1px solid rgba(255, 255, 255, .2);
+           border-radius: 14px; box-shadow: 0 8px 32px rgba(0, 0, 0, .35); }
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    #panel { background: rgba(15, 15, 15, .45);
+             -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); }
+  }
   body.closed #panel { display: none; }
   #head { display: flex; gap: 6px; padding: 8px; }
-  #search { flex: 1; min-width: 0; padding: 7px 9px; border: 1px solid #444; border-radius: 6px;
-            background: #222; color: #eee; font: inherit; }
+  #search { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid rgba(255, 255, 255, .25);
+            border-radius: 8px; background: rgba(255, 255, 255, .12); color: #fff; font: inherit; }
+  #search::placeholder { color: rgba(255, 255, 255, .65); }
   #hide, #show, #follow { border: 0; border-radius: 4px; background: #da180d; color: #fff;
                           font: inherit; font-weight: bold; cursor: pointer; }
   #hide:hover, #show:hover, #follow:hover { background: #b9130a; }
   #hide { width: 34px; }
   #show { position: fixed; top: 8px; left: 8px; z-index: 1000; padding: 8px 12px; }
   body:not(.closed) #show { display: none; }
-  #count { padding: 0 10px 6px; color: #999; font-size: 12px; }
+  #count { padding: 0 12px 6px; color: rgba(255, 255, 255, .7); font-size: 12px; }
   #list { flex: 1; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
   #list button { display: flex; justify-content: space-between; gap: 8px; width: 100%;
-                 padding: 9px 10px; border: 0; border-top: 1px solid #2a2a2a; background: none;
+                 padding: 9px 10px; border: 0; border-top: 1px solid rgba(255, 255, 255, .14); background: none;
                  color: inherit; font: inherit; text-align: left; cursor: pointer; }
-  #list button:hover { background: #262626; }
-  #list li.on button { background: #da180d; color: #fff; }
+  #list button:hover { background: rgba(255, 255, 255, .14); }
+  #list li.on button { background: rgba(218, 24, 13, .9); color: #fff; }
   #list li.on .speed { color: #fcc; }
-  #list .speed { color: #999; white-space: nowrap; }
-  #empty { padding: 12px 10px; color: #999; }
+  #list .speed { color: rgba(255, 255, 255, .7); white-space: nowrap; }
+  #empty { padding: 12px; color: rgba(255, 255, 255, .7); }
 
   #status { position: fixed; top: 8px; right: 56px; z-index: 1000; background: #fff; color: #111;
             padding: 6px 10px; border-radius: 4px; white-space: pre; user-select: text; }
   #follow { position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%); z-index: 1000;
             display: none; padding: 10px 18px; }
   @media (max-width: 699px) { #follow { bottom: calc(64px + env(safe-area-inset-bottom, 0px)); } }
- 
 </style>
 <div id="map"></div>
 <div id="panel">
@@ -114,12 +119,18 @@ map.on("click", e => {
 });
 
 // ---- Following a car ----
+// With the list open on a wide screen, centre the car in the part of the map you can still see.
+function centreOn(spot, zoom) {
+  const shift = !document.body.classList.contains("closed") && innerWidth >= 700 ? 134 : 0;
+  return map.unproject(map.project(spot, zoom).subtract([shift, 0]), zoom);
+}
 function follow(num) {
   const car = cars.find(c => c.num === num);
   if (!car) return;
   followNum = car.num;
   followName = car.name;
-  map.setView(spotOf(car), Math.max(map.getZoom(), 16));
+  const zoom = Math.max(map.getZoom(), 16);
+  map.setView(centreOn(spotOf(car), zoom), zoom);
   if (innerWidth < 700) document.body.classList.add("closed");   // the list covers the map on phones
   refresh();
 }
@@ -221,7 +232,7 @@ async function poll() {
     cars = await (await fetch(server + "/positions", { cache: "no-store" })).json();
     refresh();
     const car = followed();
-    if (car) map.panTo(spotOf(car), { animate: true, duration: 0.5, easeLinearity: 1 });
+    if (car) map.panTo(centreOn(spotOf(car), map.getZoom()), { animate: true, duration: 0.5, easeLinearity: 1 });
     status.textContent = calibrating
       ? (picked.length < 3
           ? `Park, then click your spot on the map (${picked.length} of 3 done)`
