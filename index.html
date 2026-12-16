@@ -1,7 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RideoutHUB live map</title>
+<title>RIDEOUT Live Map</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
   * { box-sizing: border-box; }
@@ -15,10 +15,11 @@
   #head { display: flex; gap: 6px; padding: 8px; }
   #search { flex: 1; min-width: 0; padding: 7px 9px; border: 1px solid #444; border-radius: 6px;
             background: #222; color: #eee; font: inherit; }
-  #hide, #show { border: 1px solid #444; border-radius: 6px; background: #222; color: #eee;
-                 font: inherit; cursor: pointer; }
+  #hide, #show, #follow { border: 0; border-radius: 4px; background: #da180d; color: #fff;
+                          font: inherit; font-weight: bold; cursor: pointer; }
+  #hide:hover, #show:hover, #follow:hover { background: #b9130a; }
   #hide { width: 34px; }
-  #show { position: fixed; top: 8px; left: 8px; z-index: 1000; padding: 7px 10px; }
+  #show { position: fixed; top: 8px; left: 8px; z-index: 1000; padding: 8px 12px; }
   body:not(.closed) #show { display: none; }
   #count { padding: 0 10px 6px; color: #999; font-size: 12px; }
   #list { flex: 1; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
@@ -26,15 +27,15 @@
                  padding: 9px 10px; border: 0; border-top: 1px solid #2a2a2a; background: none;
                  color: inherit; font: inherit; text-align: left; cursor: pointer; }
   #list button:hover { background: #262626; }
-  #list li.on button { background: #3a3000; }
+  #list li.on button { background: #da180d; color: #fff; }
+  #list li.on .speed { color: #fcc; }
   #list .speed { color: #999; white-space: nowrap; }
   #empty { padding: 12px 10px; color: #999; }
 
   #status { position: fixed; top: 8px; right: 56px; z-index: 1000; background: #fff; color: #111;
             padding: 6px 10px; border-radius: 4px; white-space: pre; user-select: text; }
   #follow { position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%); z-index: 1000;
-            display: none; padding: 8px 14px; border: 0; border-radius: 20px; background: #fc0;
-            color: #111; font: inherit; font-weight: bold; cursor: pointer; }
+            display: none; padding: 10px 18px; }
 </style>
 <div id="map"></div>
 <div id="panel">
@@ -74,7 +75,7 @@ let rowOrder = "";
 const map = L.map("map", {
   minZoom: 13,
   maxBounds: [[50.28, 6.74], [50.44, 7.10]],
-  maxBoundsViscosity: 0.67,
+  maxBoundsViscosity: 1.0,
   zoomControl: false
 }).setView([50.356, 6.965], 13);
 L.control.zoom({ position: "topright" }).addTo(map);
@@ -194,7 +195,7 @@ function refreshMarkers() {
     }
     const mine = car.num === followNum && car.name === followName;
     marker.setLatLng(spot).setTooltipContent(label)
-          .setStyle({ radius: mine ? 10 : 7, color: "#fff", fillColor: mine ? "#fc0" : "#e33", fillOpacity: 1 });
+          .setStyle({ radius: mine ? 10 : 7, color: "#fff", fillColor: mine ? "#da180d" : "#8a8a8a", fillOpacity: 1 });
   }
   for (const [num, marker] of markers) {
     if (!seen.has(num)) { marker.remove(); markers.delete(num); }
