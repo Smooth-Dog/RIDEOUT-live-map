@@ -24,6 +24,8 @@
   #home { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 8px 10px;
           border-radius: 4px; background: #da180d; color: #fff; font-weight: bold; text-decoration: none; }
   #home:hover { background: #b9130a; }
+  body.embedded #home { cursor: default; }
+  body.embedded #home:hover { background: #da180d; }
   #search { flex: none; min-width: 0; padding: 7px 10px; border: 1px solid rgba(255, 255, 255, .25);
             border-radius: 8px; background: rgba(255, 255, 255, .12); color: #fff; font: inherit; }
   #search::placeholder { color: rgba(255, 255, 255, .65); }
@@ -75,6 +77,13 @@ const POINTS = [
   [-3660,3627,50.357386,6.858553],
   [939,476,50.3857,6.923221],
 ];
+
+if (window.self !== window.top) {          // inside an embed the home button stays visible but does nothing
+  document.body.classList.add("embedded");
+  const home = document.getElementById("home");
+  home.removeAttribute("href");
+  home.setAttribute("aria-disabled", "true");
+}
 
 const params = new URLSearchParams(location.search);
 const server = params.get("server") || "https://api.rideouthub.com";
