@@ -19,15 +19,19 @@
              -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); }
   }
   body.closed #panel { display: none; }
-  #head { display: flex; gap: 6px; padding: 8px; }
-  #search { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid rgba(255, 255, 255, .25);
+  #head { display: flex; flex-direction: column; gap: 6px; padding: 8px; }
+  #row { display: flex; gap: 6px; }
+  #home { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 8px 10px;
+          border-radius: 4px; background: #da180d; color: #fff; font-weight: bold; text-decoration: none; }
+  #home:hover { background: #b9130a; }
+  #search { flex: none; min-width: 0; padding: 7px 10px; border: 1px solid rgba(255, 255, 255, .25);
             border-radius: 8px; background: rgba(255, 255, 255, .12); color: #fff; font: inherit; }
   #search::placeholder { color: rgba(255, 255, 255, .65); }
   #hide, #show, #follow { border: 0; border-radius: 4px; background: #da180d; color: #fff;
                           font: inherit; font-weight: bold; cursor: pointer; }
   #hide:hover, #show:hover, #follow:hover { background: #b9130a; }
-  #hide { width: 34px; }
-  #show { position: fixed; top: 8px; left: 8px; z-index: 1000; padding: 8px 12px; }
+  #hide, #show { display: flex; align-items: center; justify-content: center; width: 38px; }
+  #show { position: fixed; top: 8px; left: 8px; z-index: 1000; height: 38px; padding: 0; }
   body:not(.closed) #show { display: none; }
   #count { padding: 0 12px 6px; color: rgba(255, 255, 255, .7); font-size: 12px; }
   #list { flex: 1; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
@@ -49,14 +53,17 @@
 <div id="map"></div>
 <div id="panel">
   <div id="head">
+    <div id="row">
+      <a id="home" href="https://rideouthub.com"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5 1.5 12H5v9h5.5v-6h3v6H19v-9h3.5z"/></svg>rideouthub.com</a>
+      <button id="hide" title="Hide list" aria-label="Hide player list">✕</button>
+    </div>
     <input id="search" type="search" placeholder="Search players" autocomplete="off">
-    <button id="hide" title="Hide list">✕</button>
   </div>
   <div id="count"></div>
   <ul id="list"></ul>
   <div id="empty"></div>
 </div>
-<button id="show">☰ Players</button>
+<button id="show" title="Show list" aria-label="Show player list"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 <button id="follow"></button>
 <div id="status">Connecting…</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
